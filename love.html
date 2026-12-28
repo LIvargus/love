@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>для тебя</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100%;height:100%;touch-action:manipulation}</style>
+</head><body><canvas id="c"></canvas><script>
+const PHRASES=["Ich liebe dich","Ti amo","愛してる","Aku cinta kamu","dunfuno","Te amo","Je t'aime","사랑해","Jag älskar dig","Eu te amo","我爱你","I love you","Saya cinta kamu","Ik hou van jou","사랑해요","Σ' αγαπώ","Anh yêu em","Kocham cię","Seni seviyorum","Jeg elsker dig","Volim te","Miluji tě","मैं तुमसे प्यार करता हूँ","Я тебя люблю","Я тебя люблю"];
+const FADE=['#140000','#240000','#380000','#500000','#6e0000','#8f0000','#b50000','#d80000','#f00000','#ff1414'];
+const SPARK=['#ff6a6a','#ff9090','#ffb8b8','#ffe0e0','#ffc8c8','#ff9c9c','#ff6a6a'];
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H,items=[],embers=[],start,sx,sy,cx,cy,fs,nextSpark=0;
+
+const inside=(px,py)=>{const nx=(px-cx)/sx,ny=(cy-py)/sy,a=nx*nx+ny*ny-1;return a*a*a-nx*nx*ny*ny*ny<=0};
+const setFont=()=>{x.font=`bold ${fs}px Arial,sans-serif`;x.textAlign='center';x.textBaseline='middle'};
+
+function build(){
+  const D=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;
+  c.width=W*D;c.height=H*D;x.setTransform(D,0,0,D,0,0);
+  sy=Math.min(H*.76/2.42,W*.448);sx=sy*.94;cx=W/2;cy=H/2;fs=Math.max(7,sy*.045);
+  setFont();
+  const k=fs/16,minGap=4.2*k,maxGap=15*k,rowH=fs*1.5;
+  const widths=PHRASES.map(p=>x.measureText(p).width);
+  // граница сердца для расчёта глубины
+  const edge=[];
+  for(let i=0;i<360;i++){
+    const a=i*Math.PI/180;let lo=0,hi=2;
+    for(let j=0;j<18;j++){const m=(lo+hi)/2;inside(cx+Math.cos(a)*m*sx,cy-Math.sin(a)*m*sy)?lo=m:hi=m}
+    edge.push([cx+Math.cos(a)*lo*sx,cy-Math.sin(a)*lo*sy]);
+  }
+  const depth=(px,py)=>Math.min(...edge.map(e=>Math.hypot(e[0]-px,e[1]-py)));
+  items=[];
+  for(let y=cy-sy*1.14;y<=cy+sy*1.24;y+=rowH){
+    const spans=[];let s=null;
+    for(let px=cx-1.22*sx;px<=cx+1.22*sx;px+=1){
+      const inn=inside(px,y);
+      if(inn&&s===null)s=px;
+      if(!inn&&s!==null){spans.push([s+1,px-2]);s=null}
+    }
+    for(const [l,r] of spans){
+      const span=r-l,row=[];let used=0,last=-1;
+      while(row.length<14){
+        const avail=span-used-row.length*minGap;
+        let fit=PHRASES.map((_,i)=>i).filter(i=>widths[i]<=avail&&i!==last);
+        if(!fit.length)break;
+        fit.sort((a,b)=>widths[b]-widths[a]);
+        fit=fit.slice(0,10);
+        last=fit[Math.random()*fit.length|0];row.push(last);used+=widths[last];
+      }
+      if(!row.length)continue;
+      const gap=row.length>1?Math.min(maxGap,(span-used)/(row.length-1)):0;
+      let cur=l+(span-used-gap*(row.length-1))/2;
+      for(const i of row){
+        const px=cur+widths[i]/2,w=widths[i];cur+=w+gap;
+        const d=depth(px,y);
+        const contour=Math.min(depth(px-w/2,y),depth(px+w/2,y),d)<=Math.max(3,fs*.5);
+        const ang=(Math.atan2((cy-y)/sy,(px-cx)/sx)+Math.PI*3)%(Math.PI*2);
+        items.push({t:PHRASES[i],x:px,y,ang,layer:contour?-1:Math.floor(d/(15*k)),spark:-1});
+      }
+    }
+  }
+  items.sort((a,b)=>a.layer-b.layer||a.ang-b.ang);
+  embers=Array.from({length:32},()=>({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:14+Math.random()*50,r:28+Math.random()*50|0}));
+  start=performance.now();
+}
+
+let prev=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  for(const e of embers){
+    e.y-=e.v*dt;if(e.y<-10){e.y=H+10;e.x=Math.random()*W}
+    x.fillStyle=`rgb(${e.r},0,0)`;x.beginPath();x.arc(e.x,e.y,e.s,0,7);x.fill();
+  }
+  setFont();
+  const shown=Math.min(items.length,(now-start)/72|0);
+  for(let i=0;i<shown;i++){
+    const p=items[i],step=Math.min(9,(now-start-i*72)/34|0);
+    let col=FADE[step],glow=step<9?FADE[Math.max(0,step-1)]:'#4a0000';
+    if(p.spark>=0&&now>=p.spark){
+      const s=(now-p.spark)/50|0;
+      if(s<7){col=SPARK[s];glow='#903030'}else p.spark=-1;
+    }
+    x.fillStyle=glow;x.fillText(p.t,p.x+.8,p.y+.8);
+    x.fillStyle=col;x.fillText(p.t,p.x,p.y);
+  }
+  if(shown&&now>nextSpark){items[Math.random()*Math.max(0,shown-10)|0].spark=now;nextSpark=now+450+Math.random()*650}
+}
+// тап — «волна любви» от центра
+c.addEventListener('pointerdown',()=>{
+  const now=performance.now();
+  items.slice(0,(now-start)/72|0).sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy))
+    .forEach((p,i)=>p.spark=now+i*8);
+});
+let lastW=innerWidth;
+addEventListener('resize',()=>{if(innerWidth!==lastW){lastW=innerWidth;build()}});
+build();requestAnimationFrame(frame);
+</script></body></html>
