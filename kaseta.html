@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Для Маши</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#07060b}canvas{display:block;width:100%;height:100%;touch-action:manipulation}</style>
+</head><body><canvas id="c"></canvas><audio id="a" src="song.m4a" loop preload="auto" playsinline></audio><script>
+const c=document.getElementById('c'),x=c.getContext('2d'),a=document.getElementById('a');
+let W,H,an,data,err=false;
+function size(){const D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*D;c.height=H*D;x.setTransform(D,0,0,D,0,0)}
+addEventListener('resize',size);size();
+a.onerror=()=>err=true;
+c.addEventListener('click',()=>{
+  if(!an){
+    const ac=new (window.AudioContext||window.webkitAudioContext)();
+    an=ac.createAnalyser();an.fftSize=256;data=new Uint8Array(an.frequencyBinCount);
+    ac.createMediaElementSource(a).connect(an);an.connect(ac.destination);ac.resume();
+  }
+  a.paused?a.play().catch(()=>err=true):a.pause();
+});
+
+// кассета в координатах 200 x 126
+const pts=[],L='МАША♥';let n=0;
+function add(px,py,col,reel){pts.push({x:px,y:py,col,reel,ch:L[n++%L.length],s:Math.random()*6})}
+for(let py=-63;py<=63;py+=5)for(let px=-100;px<=100;px+=4.4){
+  const ax=Math.abs(px),ay=Math.abs(py);
+  if(ax>90&&ay>53&&Math.hypot(ax-90,ay-53)>10)continue;
+  const hole=Math.hypot(ax-42,py+4)<23, win=ax<68&&py>-30&&py<22;
+  if(hole)continue;
+  if(ax>95||ay>58)add(px,py,'220,210,235');
+  else if(py<-34&&ax<84)add(px,py,'235,90,120');
+  else if(win)add(px,py,'90,80,120');
+  else if(py>36&&ax<62-(py-36)*.3)add(px,py,'150,140,185');
+  else add(px,py,'70,60,100');
+}
+for(const side of [-1,1]){
+  for(let r=9;r<=21;r+=4)for(let f=0;f<6.28;f+=4.4/r){
+    const spoke=r<17&&(f%(Math.PI/3))>.45;
+    if(!spoke)add(side*42+Math.cos(f)*r,-4+Math.sin(f)*r,'240,235,250',side);
+  }
+}
+const dust=Array.from({length:70},()=>({x:Math.random(),y:Math.random(),v:.01+Math.random()*.04,ch:L[Math.random()*L.length|0]}));
+let spin=0,prev=performance.now(),bass=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  const on=!a.paused;
+  if(an)an.getByteFrequencyData(data);
+  const lvl=on&&data?(data[1]+data[2]+data[3]+data[4])/1020:0;
+  bass+=(lvl-bass)*.25;
+  if(on)spin+=dt*2.2;
+  x.fillStyle='#07060b';x.fillRect(0,0,W,H);
+  x.textAlign='center';x.textBaseline='middle';
+  x.font='10px monospace';x.fillStyle='rgba(235,90,120,.35)';
+  for(const d of dust){d.y=(d.y-d.v*dt*(1+bass*6)+1)%1;x.fillText(d.ch,d.x*W,d.y*H)}
+  const S=Math.min(W*.92/200,H*.45/126)*(1+Math.pow(bass,3)*.08),cy=H*.4;
+  x.font=`bold ${Math.max(6,S*5.2)}px monospace`;
+  for(const p of pts){
+    let px=p.x,py=p.y;
+    if(p.reel){const ox=p.reel*42,f=spin,dx=px-ox,dy=py+4;px=ox+dx*Math.cos(f)-dy*Math.sin(f);py=-4+dx*Math.sin(f)+dy*Math.cos(f)}
+    py+=Math.sin(now/300+p.x*.06+p.s*.2)*bass*3;
+    const born=Math.min(1,Math.max(0,now/1000*1.2-(p.y+63)/80));
+    x.fillStyle=`rgba(${p.col},${born*(.75+bass*.25)})`;
+    x.fillText(p.ch,W/2+px*S,cy+py*S);
+  }
+  x.font=`bold ${S*13}px system-ui,sans-serif`;x.fillStyle='#fff';
+  x.fillText('МАША ♥',W/2,cy-46*S);
+  const LOVE=['Маша, я тебя люблю','Ты моя любимая песня','С тобой мне тепло','Хочу слушать эту кассету с тобой','Маша, ты моё самое лучшее'];
+  const k=now%3500/3500;
+  x.font=`bold ${Math.min(20,W*.05)}px system-ui,sans-serif`;
+  x.fillStyle=`rgba(255,150,175,${Math.min(1,k*5,(1-k)*5)})`;
+  x.fillText(LOVE[(now/3500|0)%LOVE.length],W/2,H*.12);
+  const bars=28,bw=W*.86/bars,base=H*.82;
+  x.font=`bold ${Math.min(12,bw)}px monospace`;
+  for(let i=0;i<bars;i++){
+    const v=on&&data?data[2+i*2]/255:.08+.04*Math.sin(now/500+i*.5);
+    for(let j=0;j<v*12;j++){
+      x.fillStyle=`rgba(235,${90+j*12},${120+j*10},.9)`;
+      x.fillText(L[(i+j)%L.length],W*.07+i*bw+bw/2,base-j*11);
+    }
+  }
+  x.font='15px system-ui,sans-serif';x.fillStyle='#d9d2e8';
+  x.fillText('Sadsvit — Касета',W/2,H*.88);
+  x.font='13px system-ui,sans-serif';x.fillStyle='#8f86a8';
+  x.fillText(err?'не нашёл song.m4a':on?'тапни, чтобы поставить на паузу':'тапни, чтобы включить',W/2,H*.92);
+}
+requestAnimationFrame(frame);
+</script></body></html>
