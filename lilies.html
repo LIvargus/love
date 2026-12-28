@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Сияющие лилии</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100%;height:100%}</style>
+</head><body><canvas id="c"></canvas><script>
+const LETTERS=[...'СИЯЮЩИЕЛИЛИИ'];
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H;
+function size(){const D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*D;c.height=H*D;x.setTransform(D,0,0,D,0,0)}
+addEventListener('resize',size);size();
+
+const pts=[],R=Math.random;
+function add(p,anchor,col){pts.push({p,a:anchor,col,seed:R(),v:[(R()-.5)*3,R()*2+.5,(R()-.5)*3]})}
+const norm=v=>{const m=Math.hypot(...v)||1;return v.map(q=>q/m)};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+// головки лилий: центр и цвет
+const HEADS=[[0,4.4,0,1],[-2.2,3.6,.3,0],[2.2,3.5,-.2,0],[-.9,3.5,1.9,1],[1.2,3.7,1.7,0],[-1.1,3.6,-1.8,0],[1.1,3.4,-1.9,1]];
+HEADS.forEach(([hx,hy,hz,pink],h)=>{
+  const C=[hx,hy,hz],dir=norm([hx,1.6,hz]);
+  const a=norm(cross(dir,[.3,0,1])),b=cross(dir,a);
+  for(let k=0;k<6;k++){
+    const f=k/6*Math.PI*2+h,side=a.map((q,i)=>q*Math.cos(f)+b[i]*Math.sin(f)),wid=cross(dir,side);
+    for(let n=0;n<110;n++){
+      const u=Math.sqrt(R()),v=R()*2-1,w=.42*Math.sin(Math.PI*Math.min(.97,u*.9+.07))*v;
+      const out=1.55*u,up=1.3*u-1.1*u*u*u;
+      const p=C.map((q,i)=>q+side[i]*out+dir[i]*up+wid[i]*w);
+      const col=Math.abs(v)<.18&&u<.7?(pink?'225,120,160':'235,200,170'):pink?'232,170,190':'238,232,232';
+      add(p,C,col);
+    }
+  }
+  for(let k=0;k<5;k++){ // тычинки
+    const f=k*1.26,tip=C.map((q,i)=>q+dir[i]*1.1+(a[i]*Math.cos(f)+b[i]*Math.sin(f))*.45);
+    for(let n=0;n<9;n++)add(C.map((q,i)=>q+(tip[i]-q)*n/9),C,'170,190,110');
+    for(let n=0;n<7;n++)add(tip.map(q=>q+(R()-.5)*.16),C,'230,150,60');
+  }
+  const base=[hx*.08,-4.8,hz*.08],mid=[hx*.22,0,hz*.22]; // стебель
+  for(let n=0;n<190;n++){
+    const u=R(),p=C.map((q,i)=>(1-u)*(1-u)*base[i]+2*u*(1-u)*mid[i]+u*u*q+(R()-.5)*.2);
+    add(p,p,R()<.5?'80,150,85':'120,185,115');
+  }
+});
+const stars=Array.from({length:130},()=>[R(),R(),R()]);
+const smooth=(a,b,t)=>{const k=Math.max(0,Math.min(1,(t-a)/(b-a)));return k*k*(3-2*k)};
+const start=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const t=(now-start)/1000%26;
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  const S=Math.min(W/9,H*.72/11.5),fs=Math.max(6,S*.2);
+  x.font=`bold ${fs}px monospace`;x.textAlign='center';x.textBaseline='middle';
+  for(const [sx,sy,s] of stars){
+    x.fillStyle=`rgba(220,220,220,${.15+.45*Math.abs(Math.sin(now/900+s*7))})`;
+    x.fillRect(sx*W,((sy-t*.006*(1+s))%1+1)%1*H*.85,1+s,1+s);
+  }
+  const ang=t*.445,cs=Math.cos(ang),sn=Math.sin(ang),growth=smooth(0,3.5,t),bloom=smooth(1,6,t);
+  const list=pts.map((o,i)=>{
+    const d=20.5+1.6*o.seed,fade=smooth(d,d+2.5,t);
+    const q=o.p.map((v,j)=>{
+      const open=o.a[j]+(v-o.a[j])*(.2+.8*bloom);
+      return (j===1?-4.8+(open+4.8)*growth:open*growth)+o.v[j]*fade*2.5;
+    });
+    return {x:q[0]*cs+q[2]*sn,y:q[1],z:q[2]*cs-q[0]*sn,i,o,al:1-fade};
+  }).sort((a,b)=>a.z-b.z);
+  for(const q of list){
+    const k=14/(14-q.z);
+    const light=Math.max(.3,Math.min(1,.68+q.z*.1));
+    x.fillStyle=`rgba(${q.o.col},${light*q.al})`;
+    x.fillText(LETTERS[q.i%LETTERS.length],W/2+q.x*S*k,H*.43-q.y*S*k);
+  }
+  x.font='13px system-ui,sans-serif';
+  x.fillStyle=`rgba(200,200,200,${smooth(5,7,t)*(1-smooth(20,21.5,t))*.7})`;
+  x.fillText('Нежность в каждом символе.',W/2,H*.86);
+}
+requestAnimationFrame(frame);
+</script></body></html>
